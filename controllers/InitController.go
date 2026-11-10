@@ -97,6 +97,20 @@ func InitController() {
 	R.DELETE("/member/delete/:id/", memberDelete)
 	R.GET("/memberReward/list/", memberRewardList)
 
+	// duel 人魔对战。实时操作走 GET /duel/ws?userId=&roomId=
+	R.GET("/duel/cards", duelCards)
+	R.GET("/duel/name/check", duelNameCheck)
+	R.GET("/duel/room/list", duelRoomList)
+	R.GET("/duel/room/detail", duelRoomDetail)
+	R.POST("/duel/room/create", duelRoomCreate)
+	R.POST("/duel/room/join", duelRoomJoin)
+	R.POST("/duel/pick", duelPick)
+	R.POST("/duel/place", duelPlace)
+	R.POST("/duel/recall", duelRecall)
+	R.POST("/duel/end", duelEnd)
+	R.POST("/duel/resign", duelResign)
+	R.POST("/duel/restart", duelRestart)
+
 	// AI（需配置环境变量 ARK_API_KEY）
 	// R.POST("/ai/query", aiQueryHandler)
 }

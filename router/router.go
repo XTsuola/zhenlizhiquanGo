@@ -8,6 +8,7 @@ import (
 
 	"go_project/config"
 	"go_project/controllers"
+	"go_project/duel"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -43,8 +44,12 @@ func Start(addr string) error {
 		r.Static("/"+dir, "./static/"+dir)
 	}
 	r.GET("/ws", wsHandler)
+	r.GET("/duel/ws", duelWS)
 
 	config.InitDB()
+	if err := duel.Ensure(); err != nil {
+		return err
+	}
 	controllers.InitController()
 
 	r.NoRoute(func(c *gin.Context) {
