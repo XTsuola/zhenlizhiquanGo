@@ -3,6 +3,7 @@ package controllers
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -13,6 +14,7 @@ import (
 	"go_project/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 const moheStaticRoot = "static/moheImg"
@@ -97,9 +99,20 @@ func syncMoheFolder(row models.Mohe) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return my.DB.Model(&models.Mohe{}).Where("id = ?", row.ID).Update("count", 0).Error
+			return nil
 		}
 		return err
+	}
+
+	var existing []models.MoheImg
+	if err := my.DB.Where("moheId = ?", row.ID).Find(&existing).Error; err != nil {
+		return err
+	}
+	have := make(map[string]struct{}, len(existing))
+	for _, img := range existing {
+		if img.File != "" {
+			have[img.File] = struct{}{}
+		}
 	}
 
 	type fileItem struct {
@@ -117,6 +130,9 @@ func syncMoheFolder(row models.Mohe) error {
 		if m == nil {
 			continue
 		}
+		if _, ok := have[name]; ok {
+			continue
+		}
 		seq, _ := strconv.Atoi(m[1])
 		found = append(found, fileItem{
 			seq:  seq,
@@ -126,9 +142,6 @@ func syncMoheFolder(row models.Mohe) error {
 	}
 	sort.Slice(found, func(i, j int) bool { return found[i].seq < found[j].seq })
 
-	if err := my.DB.Where("moheId = ?", row.ID).Delete(&models.MoheImg{}).Error; err != nil {
-		return err
-	}
 	for _, f := range found {
 		img := models.MoheImg{
 			MoheID:  row.ID,
@@ -142,7 +155,11 @@ func syncMoheFolder(row models.Mohe) error {
 			return err
 		}
 	}
-	return my.DB.Model(&models.Mohe{}).Where("id = ?", row.ID).Update("count", len(found)).Error
+	var remain int64
+	if err := my.DB.Model(&models.MoheImg{}).Where("moheId = ?", row.ID).Count(&remain).Error; err != nil {
+		return err
+	}
+	return my.DB.Model(&models.Mohe{}).Where("id = ?", row.ID).Update("count", remain).Error
 }
 
 func loadMoheImages(moheID int) ([]models.MoheImg, error) {
@@ -374,6 +391,91 @@ func moheDelete(c *gin.Context) {
 		return
 	}
 	SearchOne("删除成功", c, toMoheListItem(row, imgs))
+}
+
+// moheAddAll 按 mohe.json 重置通关图，并把 mohe.count 写成对应 images 长度。
+// 清空与写入在同一事务里，请求失败时原数据保留。
+func moheAddAll(c *gin.Context) {
+	params, ok := bindJSON[models.BatchData[models.MoheListItem]](c)
+	if !ok {
+		return
+	}
+	var imgCount int
+	err := my.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("id > ?", 0).Delete(&models.MoheImg{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&models.Mohe{}).Where("id > ?", 0).Update("count", 0).Error; err != nil {
+			return err
+		}
+		for _, item := range params.Data {
+			row, err := findMoheRow(tx, item)
+			if err != nil {
+				return err
+			}
+			heroKey := row.HeroKey
+			if heroKey == "" {
+				heroKey = item.HeroKey
+			}
+			for i, img := range item.Images {
+				seq := img.Seq
+				if seq <= 0 {
+					seq = i + 1
+				}
+				name := strings.TrimSpace(img.Name)
+				if name == "" {
+					name = fmt.Sprintf("阵容%d", seq)
+				}
+				fileName := ""
+				if img.Url != "" {
+					fileName = path.Base(img.Url)
+				}
+				rec := models.MoheImg{
+					MoheID:  row.ID,
+					HeroKey: heroKey,
+					Seq:     seq,
+					Name:    name,
+					File:    fileName,
+					Url:     img.Url,
+				}
+				if err := tx.Create(&rec).Error; err != nil {
+					return err
+				}
+				imgCount++
+			}
+			if err := tx.Model(&models.Mohe{}).Where("id = ?", row.ID).Update("count", len(item.Images)).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		MyErr(err.Error(), c)
+		return
+	}
+	HandleOk(c, fmt.Sprintf("重置成功，写入 %d 张通关图", imgCount))
+}
+
+func findMoheRow(tx *gorm.DB, item models.MoheListItem) (models.Mohe, error) {
+	heroID := item.HeroID
+	if heroID == 0 {
+		heroID = item.ID
+	}
+	var row models.Mohe
+	if heroID > 0 {
+		if err := tx.Where("heroId = ?", heroID).Limit(1).Find(&row).Error; err != nil {
+			return row, err
+		}
+	}
+	if row.ID == 0 && item.ID > 0 {
+		if err := tx.Where("id = ?", item.ID).Limit(1).Find(&row).Error; err != nil {
+			return row, err
+		}
+	}
+	if row.ID == 0 {
+		return row, fmt.Errorf("未找到英雄 heroId=%d", heroID)
+	}
+	return row, nil
 }
 
 // moheSync 手动触发从 hero 同步

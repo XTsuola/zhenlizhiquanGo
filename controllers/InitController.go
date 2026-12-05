@@ -103,6 +103,7 @@ func InitController() {
 	R.POST("/mohe/upload", moheUpload)
 	R.POST("/mohe/delete", moheDelete)
 	R.POST("/mohe/sync", moheSync)
+	R.POST("/mohe/addAll", moheAddAll)
 
 	// duel 人魔对战。实时操作走 GET /duel/ws?userId=&roomId=
 	R.GET("/duel/cards", duelCards)
