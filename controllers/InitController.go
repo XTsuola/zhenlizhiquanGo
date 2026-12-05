@@ -97,6 +97,13 @@ func InitController() {
 	R.DELETE("/member/delete/:id/", memberDelete)
 	R.GET("/memberReward/list/", memberRewardList)
 
+	// mohe 魔盒通关
+	R.GET("/mohe/list", moheList)
+	R.GET("/mohe/images", moheImages)
+	R.POST("/mohe/upload", moheUpload)
+	R.POST("/mohe/delete", moheDelete)
+	R.POST("/mohe/sync", moheSync)
+
 	// duel 人魔对战。实时操作走 GET /duel/ws?userId=&roomId=
 	R.GET("/duel/cards", duelCards)
 	R.GET("/duel/name/check", duelNameCheck)

@@ -15,7 +15,7 @@ import (
 )
 
 var staticDirs = []string{
-	"cardImg", "shenqiImg", "chongwuImg", "yijiImg", "skinImg", "heroImg",
+	"cardImg", "shenqiImg", "chongwuImg", "yijiImg", "skinImg", "heroImg", "moheImg",
 }
 
 func corsOrigins() cors.Config {
@@ -48,6 +48,9 @@ func Start(addr string) error {
 
 	config.InitDB()
 	if err := duel.Ensure(); err != nil {
+		return err
+	}
+	if err := controllers.EnsureMohe(); err != nil {
 		return err
 	}
 	controllers.InitController()
